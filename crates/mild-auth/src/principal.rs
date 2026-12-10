@@ -307,7 +307,7 @@ async fn checked_api_key(
     {
         return checked.result.clone();
     }
-    let client = ClientInfo::from_parts(parts);
+    let client = ClientInfo::from_parts(parts, &auth.config().trusted_proxies);
     let path: String = parts.uri.path().chars().take(200).collect();
     let request = format!("{} {path}", parts.method);
     let result = api_keys::authenticate(auth, bearer, &client, &request).await;

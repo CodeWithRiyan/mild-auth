@@ -243,9 +243,12 @@ Check before launch:
   [`AuthMailer`](crate::mailer::AuthMailer) for your mail API.
 - **The URLs** in [`AuthConfig`](crate::AuthConfig) point to your site.
 - **Client addresses.** Rate limits and the security log use the connection's address (serve
-  with `into_make_service_with_connect_info::<SocketAddr>()`). `X-Forwarded-For` is not trusted.
-  Behind a reverse proxy every request therefore comes from the proxy's address, so the per-IP
-  limits count all clients together. The per-email limits still apply.
+  with `into_make_service_with_connect_info::<SocketAddr>()`). Behind a reverse proxy or load
+  balancer, list it in [`AuthConfig::trusted_proxies`](crate::AuthConfig), e.g.
+  `config.trusted_proxies = vec!["10.0.0.0/8".parse()?];`. mild-auth then reads the client from
+  `X-Forwarded-For`, from the right, and never believes the part the client wrote itself. Without
+  it every request comes from the proxy's address and the per-IP limits count all clients
+  together. List only proxies you run: a trusted address can name any client.
 - **The operator routes** are mounted only where operators reach them, with a long random
   `MILD_ADMIN_TOKEN`.
 - **`auth.setup()`** runs on every start. It applies new migrations and creates the first

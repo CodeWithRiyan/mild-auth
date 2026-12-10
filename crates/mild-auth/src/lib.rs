@@ -43,6 +43,8 @@ pub mod totp;
 pub mod validation;
 
 pub use admin::admin_router;
+/// An IP network such as `10.0.0.0/8`, for [`AuthConfig::trusted_proxies`].
+pub use ipnet::IpNet;
 pub use migration::Migrator;
 pub use openapi::{AdminApiDoc, ApiDoc, admin_openapi, openapi};
 pub use password::PasswordParams;
@@ -109,6 +111,12 @@ pub struct AuthConfig {
     /// Bearer token for the operator routes of [`admin_router`] (plans, entitlements, signing
     /// keys, data keys, security log), e.g. from `MILD_ADMIN_TOKEN`. Default: none, which refuses every admin request.
     pub admin_token: Option<String>,
+    /// Reverse proxies whose `X-Forwarded-For` header names the client, e.g. your load balancer's
+    /// network (`"10.0.0.0/8".parse()?`). A request from one of them is counted, for rate limits
+    /// and the security log, against the right-most address in the header that is not itself a
+    /// trusted proxy, so clients cannot pick their own address. Default: none, and
+    /// `X-Forwarded-For` is ignored: every request counts against the connection's address.
+    pub trusted_proxies: Vec<IpNet>,
     /// Lifetime of an access token (JWT). Default: 15 minutes.
     pub access_token_ttl: Duration,
     /// Lifetime of a refresh token; each refresh issues a new one. Default: 30 days.
@@ -171,6 +179,7 @@ impl Default for AuthConfig {
             require_verified_email: true,
             challenge_ttl: Duration::from_secs(10 * 60),
             max_code_attempts: 5,
+            trusted_proxies: Vec::new(),
             code_rate_limits: RateLimits::both(RateLimit::per_minutes(5, 15)),
             sign_in_rate_limits: RateLimits {
                 per_email: RateLimit::per_minutes(10, 15),

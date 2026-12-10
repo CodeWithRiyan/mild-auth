@@ -1,6 +1,6 @@
 //! The JSON routes under `/auth`, and what they share: sessions, cookies, rate limits.
 
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 
 use axum::Extension;
 use axum::Router;
@@ -11,6 +11,7 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use chrono::{DateTime, Utc};
+use ipnet::IpNet;
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, ConnectionTrait, DbErr, EntityTrait, QueryFilter, Set,
 };
@@ -34,6 +35,7 @@ pub(crate) mod tokens;
 const BODY_LIMIT: usize = 16 * 1024;
 /// Longest User-Agent stored with a session.
 const USER_AGENT_MAX_CHARS: usize = 512;
+const X_FORWARDED_FOR: &str = "x-forwarded-for";
 
 pub(crate) fn router<S>(auth: Auth) -> Router<S>
 where
@@ -212,18 +214,25 @@ impl<S: Send + Sync> FromRequestParts<S> for ClientInfo {
     type Rejection = std::convert::Infallible;
 
     async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
-        Ok(Self::from_parts(parts))
+        let parts: &Parts = parts;
+        let trusted_proxies = parts
+            .extensions
+            .get::<Auth>()
+            .map(|auth| auth.config().trusted_proxies.as_slice())
+            .unwrap_or_default();
+        Ok(Self::from_parts(parts, trusted_proxies))
     }
 }
 
 impl ClientInfo {
-    pub(crate) fn from_parts(parts: &Parts) -> Self {
-        // The peer address, when the app is served with `into_make_service_with_connect_info`.
-        // Proxy headers like X-Forwarded-For are not trusted.
+    pub(crate) fn from_parts(parts: &Parts, trusted_proxies: &[IpNet]) -> Self {
+        // The peer address, when the app is served with `into_make_service_with_connect_info`;
+        // X-Forwarded-For only counts when that peer is a trusted proxy.
         let ip = parts
             .extensions
             .get::<ConnectInfo<SocketAddr>>()
-            .map(|ConnectInfo(addr)| addr.ip().to_string());
+            .map(|ConnectInfo(addr)| client_ip(addr.ip(), &parts.headers, trusted_proxies))
+            .map(|ip| ip.to_string());
         let user_agent = parts
             .headers
             .get(header::USER_AGENT)
@@ -231,6 +240,34 @@ impl ClientInfo {
             .map(|ua| ua.chars().take(USER_AGENT_MAX_CHARS).collect());
         Self { ip, user_agent }
     }
+}
+
+/// The client's address. A connection from a trusted proxy is followed back through
+/// `X-Forwarded-For` from the right, skipping trusted proxies, to the first address that is not
+/// one: entries further left come from the client itself and are never believed. A malformed
+/// entry stops the walk at the last trusted hop.
+fn client_ip(peer: IpAddr, headers: &HeaderMap, trusted_proxies: &[IpNet]) -> IpAddr {
+    let is_trusted = |ip: &IpAddr| trusted_proxies.iter().any(|net| net.contains(ip));
+    let mut client = peer.to_canonical();
+    if !is_trusted(&client) {
+        return client;
+    }
+    // Several headers count as one list, in order.
+    for value in headers.get_all(X_FORWARDED_FOR).iter().rev() {
+        let Ok(list) = value.to_str() else {
+            return client;
+        };
+        for entry in list.rsplit(',') {
+            let Ok(hop) = entry.trim().parse::<IpAddr>() else {
+                return client;
+            };
+            client = hop.to_canonical();
+            if !is_trusted(&client) {
+                return client;
+            }
+        }
+    }
+    client
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -483,6 +520,90 @@ pub(crate) fn html_page(status: StatusCode, title: &str, body: &str) -> Response
 
 #[cfg(test)]
 mod tests {
+    // ---- client_ip ---------------------------------------------------------------------------
+
+    fn forwarded(values: &[&str]) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        for value in values {
+            headers.append(X_FORWARDED_FOR, HeaderValue::from_str(value).unwrap());
+        }
+        headers
+    }
+
+    fn ip(text: &str) -> IpAddr {
+        text.parse().unwrap()
+    }
+
+    fn proxies() -> Vec<IpNet> {
+        vec!["10.0.0.0/8".parse().unwrap(), "fd00::/8".parse().unwrap()]
+    }
+
+    #[test]
+    fn client_ip_follows_trusted_hops_from_the_right() {
+        let headers = forwarded(&["203.0.113.9, 198.51.100.7, 10.1.2.3"]);
+        assert_eq!(
+            client_ip(ip("10.0.0.5"), &headers, &proxies()),
+            ip("198.51.100.7")
+        );
+    }
+
+    #[test]
+    fn client_ip_reads_several_headers_as_one_list() {
+        let headers = forwarded(&["203.0.113.9", "198.51.100.7"]);
+        assert_eq!(
+            client_ip(ip("10.0.0.5"), &headers, &proxies()),
+            ip("198.51.100.7")
+        );
+    }
+
+    #[test]
+    fn client_ip_handles_ipv6_and_ipv4_mapped_peers() {
+        let headers = forwarded(&["2001:db8::1"]);
+        assert_eq!(
+            client_ip(ip("fd00::5"), &headers, &proxies()),
+            ip("2001:db8::1")
+        );
+        // A dual-stack listener reports IPv4 peers as ::ffff:a.b.c.d.
+        let headers = forwarded(&["198.51.100.7"]);
+        assert_eq!(
+            client_ip(ip("::ffff:10.0.0.5"), &headers, &proxies()),
+            ip("198.51.100.7")
+        );
+    }
+
+    #[test]
+    fn client_ip_stops_at_the_last_trusted_hop_on_a_malformed_entry() {
+        let headers = forwarded(&["198.51.100.7, not-an-ip, 10.1.2.3"]);
+        assert_eq!(
+            client_ip(ip("10.0.0.5"), &headers, &proxies()),
+            ip("10.1.2.3")
+        );
+        let headers = forwarded(&["unknown"]);
+        assert_eq!(
+            client_ip(ip("10.0.0.5"), &headers, &proxies()),
+            ip("10.0.0.5")
+        );
+    }
+
+    #[test]
+    fn client_ip_uses_the_left_most_hop_when_every_hop_is_trusted() {
+        let headers = forwarded(&["10.9.9.9, 10.1.2.3"]);
+        assert_eq!(
+            client_ip(ip("10.0.0.5"), &headers, &proxies()),
+            ip("10.9.9.9")
+        );
+    }
+
+    #[test]
+    fn client_ip_ignores_the_header_from_an_untrusted_peer_or_without_proxies() {
+        let headers = forwarded(&["203.0.113.9"]);
+        assert_eq!(
+            client_ip(ip("198.51.100.7"), &headers, &proxies()),
+            ip("198.51.100.7")
+        );
+        assert_eq!(client_ip(ip("10.0.0.5"), &headers, &[]), ip("10.0.0.5"));
+    }
+
     use super::*;
 
     #[test]

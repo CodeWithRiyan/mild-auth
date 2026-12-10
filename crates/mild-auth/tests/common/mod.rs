@@ -330,6 +330,24 @@ impl TestApp {
         self.request(request).await
     }
 
+    /// POSTs `body` as JSON over a connection from `peer` (a proxy, say) that sends the
+    /// `X-Forwarded-For` header `forwarded_for`.
+    pub async fn post_via(
+        &self,
+        peer: &str,
+        forwarded_for: &str,
+        path: &str,
+        body: Value,
+    ) -> TestResponse {
+        let mut request = Self::json_request(path, body, None);
+        let addr = SocketAddr::new(peer.parse::<IpAddr>().unwrap(), 40000);
+        request.extensions_mut().insert(ConnectInfo(addr));
+        request
+            .headers_mut()
+            .insert("x-forwarded-for", forwarded_for.parse().unwrap());
+        self.request(request).await
+    }
+
     pub async fn get(&self, uri: &str, session: Option<&str>) -> TestResponse {
         let mut request = Request::get(uri);
         if let Some(token) = session {

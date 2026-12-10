@@ -132,3 +132,114 @@ async fn each_kind_of_request_has_its_own_counter() {
         .await;
     assert_eq!(code.status, StatusCode::ACCEPTED);
 }
+
+// ---------------------------------------------------------------------------------------------
+// Client addresses behind a reverse proxy
+
+const PROXY: &str = "10.0.0.5";
+const SIGN_IN_PER_IP: usize = 100;
+
+async fn app_behind_proxy() -> TestApp {
+    let mut config = common::test_config();
+    config.trusted_proxies = vec!["10.0.0.0/8".parse().unwrap()];
+    TestApp::with_config(config).await
+}
+
+fn sign_in_body(i: usize) -> serde_json::Value {
+    json!({ "email": format!("user{i}@example.com"), "password": PASSWORD })
+}
+
+#[tokio::test]
+async fn behind_a_trusted_proxy_each_client_has_its_own_ip_limit() {
+    let app = app_behind_proxy().await;
+    for i in 0..SIGN_IN_PER_IP {
+        let response = app
+            .post_via(PROXY, "198.51.100.30", "/auth/sign-in", sign_in_body(i))
+            .await;
+        assert_eq!(response.status, StatusCode::UNAUTHORIZED, "attempt {i}");
+    }
+    let limited = app
+        .post_via(
+            PROXY,
+            "198.51.100.30",
+            "/auth/sign-in",
+            sign_in_body(SIGN_IN_PER_IP),
+        )
+        .await;
+    assert_eq!(limited.status, StatusCode::TOO_MANY_REQUESTS);
+    // Another client behind the same proxy is not locked out.
+    let other = app
+        .post_via(
+            PROXY,
+            "198.51.100.31",
+            "/auth/sign-in",
+            sign_in_body(SIGN_IN_PER_IP),
+        )
+        .await;
+    assert_eq!(other.status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn x_forwarded_for_is_ignored_without_trusted_proxies() {
+    let app = TestApp::new().await;
+    for i in 0..SIGN_IN_PER_IP {
+        let forwarded = format!("198.51.100.{}", i % 250);
+        let response = app
+            .post_via(PROXY, &forwarded, "/auth/sign-in", sign_in_body(i))
+            .await;
+        assert_eq!(response.status, StatusCode::UNAUTHORIZED, "attempt {i}");
+    }
+    let limited = app
+        .post_via(
+            PROXY,
+            "198.51.100.251",
+            "/auth/sign-in",
+            sign_in_body(SIGN_IN_PER_IP),
+        )
+        .await;
+    assert_eq!(limited.status, StatusCode::TOO_MANY_REQUESTS);
+}
+
+#[tokio::test]
+async fn a_client_cannot_pick_its_address_through_a_trusted_proxy() {
+    let app = app_behind_proxy().await;
+    // The client sends its own X-Forwarded-For; the proxy appends the real address.
+    for i in 0..SIGN_IN_PER_IP {
+        let forwarded = format!("203.0.113.{}, 198.51.100.40", i % 250);
+        let response = app
+            .post_via(PROXY, &forwarded, "/auth/sign-in", sign_in_body(i))
+            .await;
+        assert_eq!(response.status, StatusCode::UNAUTHORIZED, "attempt {i}");
+    }
+    let limited = app
+        .post_via(
+            PROXY,
+            "203.0.113.251, 198.51.100.40",
+            "/auth/sign-in",
+            sign_in_body(SIGN_IN_PER_IP),
+        )
+        .await;
+    assert_eq!(limited.status, StatusCode::TOO_MANY_REQUESTS);
+}
+
+#[tokio::test]
+async fn an_untrusted_peer_cannot_use_x_forwarded_for() {
+    let app = app_behind_proxy().await;
+    let peer = "198.51.100.50";
+    for i in 0..SIGN_IN_PER_IP {
+        let forwarded = format!("203.0.113.{}", i % 250);
+        let response = app
+            .post_via(peer, &forwarded, "/auth/sign-in", sign_in_body(i))
+            .await;
+        assert_eq!(response.status, StatusCode::UNAUTHORIZED, "attempt {i}");
+    }
+    let limited = app
+        .post_via(
+            peer,
+            "203.0.113.251",
+            "/auth/sign-in",
+            sign_in_body(SIGN_IN_PER_IP),
+        )
+        .await;
+    assert_eq!(limited.status, StatusCode::TOO_MANY_REQUESTS);
+}

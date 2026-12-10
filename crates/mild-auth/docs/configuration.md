@@ -41,6 +41,7 @@ assert_eq!(config.session_cookie_name, "mild_session");
 | `encryption_key` | none | The key-encryption key for secrets at rest (from `MILD_ENCRYPTION_KEY`). Needed for access tokens, the JWKS and TOTP. |
 | `previous_encryption_key` | none | The old key while replacing `MILD_ENCRYPTION_KEY` (from `MILD_PREVIOUS_ENCRYPTION_KEY`) |
 | `admin_token` | none | Bearer token of the operator routes; none refuses every operator request |
+| `trusted_proxies` | none | Reverse proxies (IP networks) whose `X-Forwarded-For` names the client, read from the right; none ignores the header |
 | `access_token_ttl` | 15 minutes | Lifetime of an access token (JWT) |
 | `refresh_token_ttl` | 30 days | Lifetime of a refresh token (each refresh issues a new one) |
 | `token_issuer` | `mild-auth` | `iss` claim of access tokens |
@@ -88,6 +89,7 @@ assert_eq!(config.organization_slug, "my-organization");
 assert_eq!(config.auto_join, AutoJoin::FirstUser);
 assert!(config.encryption_key.is_none() && config.previous_encryption_key.is_none());
 assert!(config.admin_token.is_none());
+assert!(config.trusted_proxies.is_empty());
 assert_eq!(config.access_token_ttl, minutes(15));
 assert_eq!(config.refresh_token_ttl, hours(30 * 24));
 assert_eq!(config.token_issuer, "mild-auth");
