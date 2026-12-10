@@ -1,0 +1,33 @@
+[package]
+name = "starter"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+description = "A small mild-auth app: plain HTML pages over the library's routes"
+
+[features]
+default = []
+# The same switches as mild-auth. Passkeys are left out: they need the browser's WebAuthn
+# JavaScript API, and the starter has no JavaScript.
+totp = ["mild-auth/totp"]
+social = ["mild-auth/social"]
+oidc = ["mild-auth/oidc"]
+multi-org = ["mild-auth/multi-org"]
+full = ["totp", "social", "oidc", "multi-org"]
+
+[dependencies]
+mild-auth = { path = "../crates/mild-auth" }
+axum = "0.8.9"
+sea-orm = { version = "1.1.20", features = ["sqlx-sqlite", "sqlx-postgres", "runtime-tokio-rustls"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+tokio = { version = "1.54.1", features = ["macros", "net", "rt-multi-thread"] }
+tower = { version = "0.5.3", features = ["util"] }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["fmt"] }
+url = "2.5.8"
+uuid = "1.29.1"
+
+[dev-dependencies]
+totp-rs = "6.0.0"

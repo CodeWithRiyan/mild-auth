@@ -1,0 +1,16 @@
+{
+  "iss": "https://accounts.google.com",
+  "azp": "{{CLIENT_ID}}",
+  "aud": "{{CLIENT_ID}}",
+  "sub": "110248495921238986420",
+  "email": "ada.lovelace@example.com",
+  "email_verified": true,
+  "at_hash": "HK6E_P6Dh8Y93mRNtsDB1Q",
+  "nonce": "{{NONCE}}",
+  "name": "Ada Lovelace",
+  "picture": "https://lh3.googleusercontent.com/a/dummy-picture",
+  "given_name": "Ada",
+  "family_name": "Lovelace",
+  "iat": "{{IAT}}",
+  "exp": "{{EXP}}"
+}
