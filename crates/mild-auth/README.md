@@ -207,6 +207,11 @@ In the repository:
   and the OpenSSL headers (Debian/Ubuntu: `build-essential pkg-config libssl-dev`). aws-lc
   may also need CMake on some platforms.
 
+## License
+
+Licensed under either of the Apache License, Version 2.0 (`LICENSE-APACHE`)
+or the MIT license (`LICENSE-MIT`), at your option.
+
 [`RequirePermission`]: https://docs.rs/mild-auth/latest/mild_auth/permission/struct.RequirePermission.html
 [`Principal`]: https://docs.rs/mild-auth/latest/mild_auth/principal/struct.Principal.html
 [guide-getting-started]: https://docs.rs/mild-auth/latest/mild_auth/guide/getting_started/index.html
