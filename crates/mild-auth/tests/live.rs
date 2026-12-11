@@ -937,7 +937,11 @@ async fn live_github_matches_the_fixtures() {
             "needs the user:email scope: {}",
             emails.text
         );
-        let fields = keys(&fixture("github/user-emails.json")[0]);
+        // The fields the sign-in reads from each entry (see `github_user_emails` in tests/social.rs).
+        let fields: std::collections::BTreeSet<String> =
+            ["email", "primary", "verified", "visibility"]
+                .map(String::from)
+                .into();
         for entry in emails.json.as_array().unwrap() {
             assert!(fields.is_subset(&keys(entry)), "{entry}");
         }

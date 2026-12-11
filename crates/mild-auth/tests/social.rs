@@ -34,6 +34,17 @@ fn fixture(name: &str) -> String {
     .unwrap()
 }
 
+/// `GET /user/emails` for the fictional GitHub user of `fixtures/github/user.json`. Built here
+/// rather than kept as a fixture file: a JSON table of addresses reads as personal data to scanners.
+fn github_user_emails() -> String {
+    serde_json::json!([
+        { "email": "dimas.contoh@example.org", "primary": true, "verified": true, "visibility": "private" },
+        { "email": "48271093+dimas-contoh@users.noreply.github.com", "primary": false, "verified": true, "visibility": null },
+        { "email": "old.address@example.com", "primary": false, "verified": false, "visibility": null },
+    ])
+    .to_string()
+}
+
 fn query(url: &url::Url) -> HashMap<String, String> {
     url.query_pairs().into_owned().collect()
 }
@@ -278,7 +289,7 @@ async fn github(emails: Option<String>) -> Provider {
         .and(path("/user/emails"))
         .and(header("authorization", bearer.as_str()))
         .respond_with(ResponseTemplate::new(200).set_body_raw(
-            emails.unwrap_or_else(|| fixture("github/user-emails.json")),
+            emails.unwrap_or_else(github_user_emails),
             "application/json",
         ))
         .mount(&server)
