@@ -17,6 +17,9 @@ use sea_orm::{ColumnTrait, EntityTrait, PaginatorTrait, QueryFilter};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+/// Test-only password the reset in this file sets.
+const RESET_PASSWORD: &str = "New-Horse-10";
+
 /// POST /auth/token with the session cookie (and optionally a unit header).
 async fn token_from_session(f: &Fixture, session: &str, unit: Option<&str>) -> TestResponse {
     send(
@@ -605,7 +608,7 @@ async fn a_password_reset_ends_the_token_families_of_other_logins() {
         .app
         .post(
             "/auth/reset/confirm",
-            json!({ "email": "staff@example.com", "code": code, "new_password": "New-Horse-10" }),
+            json!({ "email": "staff@example.com", "code": code, "new_password": RESET_PASSWORD }),
             Some(&f.staff),
         )
         .await;
