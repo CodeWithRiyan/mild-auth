@@ -392,8 +392,8 @@ async fn google_sign_in_creates_a_verified_user() {
     );
 
     let user = user::Entity::find().one(p.app.db()).await.unwrap().unwrap();
-    assert_eq!(user.email, "ada.lovelace@example.com");
-    assert_eq!(user.name.as_deref(), Some("Ada Lovelace"));
+    assert_eq!(user.email, "rina.contoh@example.com");
+    assert_eq!(user.name.as_deref(), Some("Rina Contoh"));
     assert!(user.email_verified_at.is_some());
     let identity = social_identity::Entity::find()
         .one(p.app.db())
@@ -624,7 +624,7 @@ async fn existing_accounts_are_linked_by_verified_email() {
     // A verified account with the same address gets the Google identity.
     let p = google().await;
     p.app
-        .sign_up_verified("ada.lovelace@example.com", FIXTURE_PASSWORD)
+        .sign_up_verified("rina.contoh@example.com", FIXTURE_PASSWORD)
         .await;
     let (_, callback) = sign_in(&p, "google", "/").await;
     assert!(session_of(&callback).is_some());
@@ -638,7 +638,7 @@ async fn existing_accounts_are_linked_by_verified_email() {
     );
     assert_eq!(
         p.app
-            .sign_in("ada.lovelace@example.com", FIXTURE_PASSWORD, None)
+            .sign_in("rina.contoh@example.com", FIXTURE_PASSWORD, None)
             .await
             .status,
         StatusCode::OK,
@@ -648,7 +648,7 @@ async fn existing_accounts_are_linked_by_verified_email() {
     // An unverified account (someone registered the address first) loses its password.
     let p = google().await;
     p.app
-        .sign_up("ada.lovelace@example.com", FIXTURE_PASSWORD)
+        .sign_up("rina.contoh@example.com", FIXTURE_PASSWORD)
         .await;
     let (_, callback) = sign_in(&p, "google", "/").await;
     assert!(session_of(&callback).is_some());
@@ -660,7 +660,7 @@ async fn existing_accounts_are_linked_by_verified_email() {
     assert_eq!(passwords, 0);
     assert_eq!(
         p.app
-            .sign_in("ada.lovelace@example.com", FIXTURE_PASSWORD, None)
+            .sign_in("rina.contoh@example.com", FIXTURE_PASSWORD, None)
             .await
             .status,
         StatusCode::UNAUTHORIZED
@@ -681,10 +681,10 @@ async fn github_sign_in_uses_the_primary_verified_email() {
     assert!(session_of(&callback).is_some());
     let user = user::Entity::find().one(p.app.db()).await.unwrap().unwrap();
     assert_eq!(
-        user.email, "grace.hopper@example.org",
+        user.email, "dimas.contoh@example.org",
         "primary + verified, not the noreply or the unverified one"
     );
-    assert_eq!(user.name.as_deref(), Some("Grace Hopper"));
+    assert_eq!(user.name.as_deref(), Some("Dimas Contoh"));
     let identity = social_identity::Entity::find()
         .one(p.app.db())
         .await
@@ -726,7 +726,7 @@ async fn github_errors_with_http_200_are_refused() {
 
 #[tokio::test]
 async fn github_without_a_verified_primary_email_is_refused() {
-    let emails = r#"[{"email": "grace.hopper@example.org", "primary": true, "verified": false, "visibility": "private"}]"#;
+    let emails = r#"[{"email": "dimas.contoh@example.org", "primary": true, "verified": false, "visibility": "private"}]"#;
     let p = github(Some(emails.into())).await;
     let (_, callback) = sign_in(&p, "github", "/").await;
     assert_eq!(callback.status, StatusCode::BAD_REQUEST);

@@ -16,6 +16,12 @@ use mild_auth::security::SecurityEvent;
 use sea_orm::EntityTrait;
 use serde_json::{Value, json};
 
+// Test-only passwords: wrong guesses for the security log cases.
+const GUESS_PASSWORD: &str = "Guess-Horse-1!";
+const WRONG_PASSWORD: &str = "Wrong-Horse-77!";
+const SHORT_GUESS: &str = "Guess-1!";
+const ONE_CHAR: &str = "x";
+
 const IP: &str = "203.0.113.7";
 const AGENT: &str = "Mozilla/5.0 (X11; Linux x86_64) SecurityLogTest/1.0";
 
@@ -117,14 +123,14 @@ async fn every_kind_of_password_failure_and_the_sign_in_are_logged() {
     post_as_client(
         &app,
         "/auth/sign-in",
-        json!({ "email": "nobody@example.com", "password": "Guess-Horse-1!" }),
+        json!({ "email": "nobody@example.com", "password": GUESS_PASSWORD }),
     )
     .await;
     // A password typed into the email field is not kept.
     post_as_client(
         &app,
         "/auth/sign-in",
-        json!({ "email": "Typed-Into-Email-9!", "password": "x" }),
+        json!({ "email": "Typed-Into-Email-9!", "password": ONE_CHAR }),
     )
     .await;
     // Not verified yet.
@@ -190,7 +196,7 @@ async fn a_lockout_is_logged_once_per_window() {
         let response = post_as_client(
             &app,
             "/auth/sign-in",
-            json!({ "email": "alice@example.com", "password": "Wrong-Horse-77!" }),
+            json!({ "email": "alice@example.com", "password": WRONG_PASSWORD }),
         )
         .await;
         statuses.push(response.status.as_u16());
@@ -215,7 +221,7 @@ async fn a_lockout_is_logged_once_per_window() {
         post_as_client(
             &app,
             "/auth/sign-in",
-            json!({ "email": "alice@example.com", "password": "Wrong-Horse-77!" }),
+            json!({ "email": "alice@example.com", "password": WRONG_PASSWORD }),
         )
         .await;
     }
@@ -419,7 +425,7 @@ async fn failures_from_one_ip_are_logged_up_to_a_cap() {
         post_as_client(
             &app,
             "/auth/sign-in",
-            json!({ "email": format!("user{i}@example.com"), "password": "Guess-1!" }),
+            json!({ "email": format!("user{i}@example.com"), "password": SHORT_GUESS }),
         )
         .await;
     }

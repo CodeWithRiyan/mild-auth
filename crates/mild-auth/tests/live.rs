@@ -17,6 +17,9 @@ use std::time::{Duration, SystemTime};
 
 use serde_json::{Value, json};
 
+/// Test-only password the live reset flow sets.
+const LIVE_NEW_PASSWORD: &str = "Live-Horse-10!";
+
 const PASSWORD: &str = "Live-Horse-9!";
 
 macro_rules! live_only {
@@ -300,7 +303,7 @@ async fn live_password_reset() {
     let code = six_digits(&wait_for_mail(&email, "Your password reset code", since).await);
     let reset = post(
         "/auth/reset/confirm",
-        json!({ "email": email, "code": code, "new_password": "Live-Horse-10!" }),
+        json!({ "email": email, "code": code, "new_password": LIVE_NEW_PASSWORD }),
         None,
     )
     .await;
@@ -308,7 +311,7 @@ async fn live_password_reset() {
     assert_eq!(
         post(
             "/auth/sign-in",
-            json!({ "email": email, "password": "Live-Horse-10!" }),
+            json!({ "email": email, "password": LIVE_NEW_PASSWORD }),
             None
         )
         .await

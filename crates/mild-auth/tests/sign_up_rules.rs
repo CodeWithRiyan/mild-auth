@@ -8,6 +8,10 @@ use mild_auth::entity::{credential, user};
 use sea_orm::{ConnectionTrait, DbBackend, EntityTrait, PaginatorTrait, Statement};
 use serde_json::{Value, json};
 
+// Test-only passwords that break one rule each.
+const TOO_SHORT: &str = "Ab1$";
+const WITH_NEWLINE: &str = "Valid-Pass-1$\nmore";
+
 const EMAIL: &str = "rules@example.com";
 const PASSWORD: &str = "Correct-Horse-9";
 
@@ -86,7 +90,7 @@ async fn password_needs_upper_lower_number_and_special() {
 #[tokio::test]
 async fn password_length_and_control_characters() {
     let app = TestApp::new().await;
-    let short = sign_up(&app, json!({ "email": EMAIL, "password": "Ab1$" })).await;
+    let short = sign_up(&app, json!({ "email": EMAIL, "password": TOO_SHORT })).await;
     assert_eq!(field_codes(&short, "password"), ["length"]);
     let long = sign_up(
         &app,
@@ -94,11 +98,7 @@ async fn password_length_and_control_characters() {
     )
     .await;
     assert_eq!(field_codes(&long, "password"), ["length"]);
-    let newline = sign_up(
-        &app,
-        json!({ "email": EMAIL, "password": "Hunter2$\nmore" }),
-    )
-    .await;
+    let newline = sign_up(&app, json!({ "email": EMAIL, "password": WITH_NEWLINE })).await;
     assert_eq!(field_codes(&newline, "password"), ["invalid_characters"]);
 }
 
