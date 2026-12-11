@@ -41,5 +41,6 @@ Send `Authorization: Bearer <access_token>`, `Accept: application/vnd.github+jso
 
 - `GET /user` → `user.json`. Use the numeric **`id`** as the account id (`login` can be
   renamed). `email` is only the *public* email and is often `null`.
-- `GET /user/emails` (needs `user:email`) → `user-emails.json`. Use the entry with
+- `GET /user/emails` (needs `user:email`) → built in code by `github_user_emails()` in
+  `crates/mild-auth/tests/social.rs` (an array of `email`, `primary`, `verified`, `visibility`). Use the entry with
   `primary: true` **and** `verified: true`; ignore unverified addresses.
